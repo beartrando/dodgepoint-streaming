@@ -19,7 +19,6 @@ import {
     WS_INCOMING_BATTLE_CONNECT_BOT_MESSAGE,
     WS_INCOMING_BATTLE_INIT_MESSAGE,
     WS_INCOMING_BATTLE_LEAVE_MESSAGE,
-    WS_INCOMING_BATTLE_MOVE_MESSAGE,
     WS_INCOMING_BATTLE_START_MESSAGE
 } from "../../persistent-logger/stream-constants";
 
@@ -63,10 +62,7 @@ export class BattleHandler implements WebsocketHandlerInterface {
                         this.timerService.restart(ws, ws);
                         return this.startUseCase.execute(profileId, payload.start);
                     } else if (payload.move) {
-                        this.messageLogger?.logIn(
-                            WS_INCOMING_BATTLE_MOVE_MESSAGE,
-                            payload.move,
-                        );
+                        // Управляющие пакеты идут непрерывно — в persistent-logger не пишутся.
                         this.timerService.restart(ws, ws);
                         return this.moveUseCase.execute(profileId, payload.move);
                     } else if (payload.ping) {

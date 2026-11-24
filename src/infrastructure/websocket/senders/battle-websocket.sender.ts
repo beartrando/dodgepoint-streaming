@@ -22,7 +22,6 @@ export class BattleWebsocketSender extends WebsocketSender {
         // исходящий пакет по баттлу — активность, простой начинается заново
         this.battleTimerService.restart(battleId.value, battleId);
 
-        logger.log(battleObject);
         // logger.log(new BattleId(battleObject.id));
         const sockets = this.battleWebsocketsRegistry.getBattleSockets(battleId);
 

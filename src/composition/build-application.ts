@@ -17,6 +17,7 @@ import BattleLeaveUseCase from "../application/use-cases/battle/battle-leave";
 import BattleConnectBotUseCase from "../application/use-cases/battle/battle-connect-bot";
 import BattleUpdatedUseCase from "../application/use-cases/battle/battle-updated";
 import WebsocketDisconnectUseCase from "../application/use-cases/websocket/websocket-disconnect";
+import BattleDisconnectUseCase from "../application/use-cases/battle/battle-disconnect";
 
 // Infrastructure
 import AuthService from "../infrastructure/auth/service";
@@ -185,9 +186,14 @@ function buildApplication(): Application {
             messageProducersConfig.botConnectingRequest,
         );
 
+    const battleDisconnectUseCase =
+        new BattleDisconnectUseCase(
+            grpcStreamService,
+        );
+
     const websocketDisconnectUseCase = new WebsocketDisconnectUseCase(
         battleWebsocketsRegistry,
-        battleLeaveUseCase,
+        battleDisconnectUseCase,
         timerService
     );
 

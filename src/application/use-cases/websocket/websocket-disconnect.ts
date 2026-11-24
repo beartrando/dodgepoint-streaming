@@ -1,12 +1,16 @@
 import {WebSocket} from "ws";
 import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
-import BattleLeaveUseCase from "../battle/battle-leave";
+import BattleDisconnectUseCase from "../battle/battle-disconnect";
 import {TimerService} from "@shared/timer";
 
+/**
+ * Закрытие сокета: по каждому баттлу сокета в engine уходит BattleDisconnect,
+ * сокет снимается с регистрации.
+ */
 export class WebsocketDisconnectUseCase {
     constructor(
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
-        private readonly battleLeaveUseCase: BattleLeaveUseCase,
+        private readonly battleDisconnectUseCase: BattleDisconnectUseCase,
         private readonly timerService: TimerService<WebSocket, WebSocket>,
     ) {
     }
@@ -20,7 +24,7 @@ export class WebsocketDisconnectUseCase {
 
         try {
             await Promise.allSettled(
-                [...context.battleIds].map(battleId => this.battleLeaveUseCase.execute(context.profileId, battleId))
+                [...context.battleIds].map(battleId => this.battleDisconnectUseCase.execute(context.profileId, battleId))
             );
         } finally {
             this.timerService.stop(ws);

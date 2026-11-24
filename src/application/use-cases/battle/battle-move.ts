@@ -3,6 +3,10 @@ import * as engineProto from "../../../contracts/proto/engine";
 import GrpcStreamService from "../../../infrastructure/grpc-stream/service";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 
+/**
+ * Управляющий пакет клиента → engine. profileId берётся из авторизации сокета,
+ * намерение передаётся как есть: результат рассчитывает engine.
+ */
 export class BattleMoveUseCase {
     constructor(
         private readonly grpcStreamService: GrpcStreamService<engineProto.BattleRequest>,
@@ -15,8 +19,9 @@ export class BattleMoveUseCase {
     ): Promise<void> {
         const grpcRequest = engineProto.BattleRequest.create({
             move: engineProto.BattleMove.create({
+                battleId: payload.battleId,
                 profileId: profileId.value,
-                ...payload,
+                intent: payload.intent,
             }),
         });
 

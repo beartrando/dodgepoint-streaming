@@ -1,4 +1,5 @@
 import * as engineProto from '../../../contracts/proto/engine';
+import * as battleProto from '../../../contracts/proto/battle';
 import * as grpc from '@grpc/grpc-js';
 import logger from "@shared/logger";
 import {injectTraceparent, runWithTraceparent, SpanKind, withSpan} from "@shared/otel";
@@ -83,13 +84,16 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                     if (message.ping) {
                         return;
                     }
-                    logger.log(message);
 
                     if (message.battle) {
-                        void this.messageLogger?.logIn(
-                            ENGINE_BATTLE_CHANNEL_PATH,
-                            message.battle,
-                        );
+                        // Снимки идущей битвы приходят на каждом шаге симуляции —
+                        // в persistent-logger пишутся только остальные состояния.
+                        if (message.battle.status !== battleProto.BattleStatus.STARTED) {
+                            void this.messageLogger?.logIn(
+                                ENGINE_BATTLE_CHANNEL_PATH,
+                                message.battle,
+                            );
+                        }
 
                         this.battleUpdatedUseCase.execute(message.battle);
                     }
@@ -148,7 +152,8 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
             () => {
                 data.traceparent = injectTraceparent();
 
-                if (!data.ping) {
+                // ping и непрерывные управляющие пакеты не логируются.
+                if (!data.ping && !data.move) {
                     void this.messageLogger?.logOut(
                         ENGINE_BATTLE_CHANNEL_PATH,
                         data,
