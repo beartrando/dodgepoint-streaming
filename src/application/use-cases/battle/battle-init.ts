@@ -38,7 +38,7 @@ export class BattleInitUseCase {
 
         this.battleWebsocketsRegistry.subscribeBattle(ws, new BattleId(battleResponse.battle.id));
 
-        this.battleWebsocketSender.send(battleResponse.battle);
+        this.battleWebsocketSender.sendTo(ws, battleResponse.battle);
 
     }
 }

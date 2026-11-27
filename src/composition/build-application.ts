@@ -60,6 +60,9 @@ import {ElasticService, MessageLogger} from "@shared/persistent-logger";
 import elasticConfig from "../infrastructure/persistent-logger/elastic.config";
 import persistentLoggerMessagesConfig from "../infrastructure/persistent-logger/persistent-logger-messages.config";
 import {BATTLE_WS_ROUTE} from "../infrastructure/websocket/websocket.constants";
+import StreamingMetrics from "../infrastructure/telemetry/streaming.metrics";
+import ClientTelemetryRecorder from "../infrastructure/telemetry/client-telemetry.recorder";
+import telemetryConfig from "../infrastructure/telemetry/telemetry.config";
 
 
 function buildApplication(): Application {
@@ -138,7 +141,10 @@ function buildApplication(): Application {
 
     const battleWebsocketsRegistry = new BattleWebsocketsRegistry(socketContextStore, battleWebsocketsStore);
 
-    const battleWebsocketSender = new BattleWebsocketSender(battleWebsocketsRegistry, battleTimerService);
+    const streamingMetrics = new StreamingMetrics();
+    const clientTelemetryRecorder = ClientTelemetryRecorder.forService(telemetryConfig.clientServiceName);
+
+    const battleWebsocketSender = new BattleWebsocketSender(battleWebsocketsRegistry, battleTimerService, streamingMetrics);
 
 
     /*
@@ -235,6 +241,8 @@ function buildApplication(): Application {
             battleConnectBotUseCase,
             battleLeaveUseCase,
             messageLogger,
+            battleWebsocketSender,
+            clientTelemetryRecorder,
         );
 
 
@@ -245,6 +253,7 @@ function buildApplication(): Application {
             websocketDisconnectUseCase,
             battleWebsocketsRegistry,
             battleTimerService,
+            streamingMetrics,
         );
 
     connectionHandler.registerHandler(
@@ -256,6 +265,7 @@ function buildApplication(): Application {
         new WebsocketServerService(
             websocketServerConfig,
             connectionHandler,
+            streamingMetrics,
         );
 
 
@@ -270,6 +280,7 @@ function buildApplication(): Application {
             grpcConfig.serviceEngineUrl,
             battleUpdatedUseCase,
             messageLogger,
+            streamingMetrics,
         );
 
     grpcStreamService.stream = engineStream;

@@ -19,6 +19,7 @@ import UserId from "../../domain/user/value-objects/user-id.vo";
 import ProfileId from "../../domain/profile/value-objects/profile-id.vo";
 import BattleId from "../../domain/battle/value-objects/battle-id.vo";
 import {TimerService} from "@shared/timer";
+import StreamingMetrics, {messageType, WS_REQUEST_TYPES} from "../telemetry/streaming.metrics";
 
 export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
     private readonly handlers = new Map<
@@ -32,6 +33,7 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
         private readonly websocketDisconnectUseCase: WebsocketDisconnectUseCase,
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
         private readonly battleTimerService: TimerService<string, BattleId>,
+        private readonly metrics?: StreamingMetrics,
     ) {
     }
 
@@ -56,6 +58,12 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
 
     async handle(ws: HeartbeatWebSocket, req: IncomingMessage): Promise<void> {
         // logger.info("New websocket connection established",);
+
+        // Клиент шлёт init сразу после open, а авторизация асинхронна —
+        // пакеты до её завершения копятся и обрабатываются после.
+        const pending: RawData[] = [];
+        const buffer = (data: RawData) => pending.push(data);
+        ws.on("message", buffer);
 
         const token = this.getAccessToken(req);
 
@@ -110,9 +118,15 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
             return;
         }
 
-        ws.on("message", data => {
+        const onMessage = (data: RawData) => {
             try {
                 const request = this.decodeMessage(data, encoding);
+
+                this.metrics?.wsMessageReceived(messageType(request, WS_REQUEST_TYPES));
+
+                if (request.move) {
+                    this.metrics?.wsMove(ws, request.move.seq ?? 0);
+                }
 
                 const context = this.battleWebsocketsRegistry.getSocketContext(ws);
 
@@ -135,15 +149,23 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
             } catch (err) {
                 logger.error({err}, "WebSocket message handling failed",);
             }
-        });
+        };
+
+        this.metrics?.wsOpened(ws);
+
+        ws.off("message", buffer);
+        ws.on("message", onMessage);
+        pending.splice(0).forEach(onMessage);
 
         ws.on("close", () => {
             // logger.info("Websocket connection closed",);
+            this.metrics?.wsClosed(ws, "close");
             this.websocketDisconnectUseCase.execute(ws);
         });
 
         ws.on("error", err => {
             logger.error(err);
+            this.metrics?.wsClosed(ws, "error");
             this.websocketDisconnectUseCase.execute(ws);
         });
 

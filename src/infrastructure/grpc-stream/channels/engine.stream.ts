@@ -7,6 +7,7 @@ import {type MessageLogger} from "@shared/persistent-logger";
 import BattleUpdatedUseCase from "../../../application/use-cases/battle/battle-updated";
 import StreamInterface from "../interfaces/stream.interface";
 import {ENGINE_BATTLE_CHANNEL_PATH} from "../../persistent-logger/stream-constants";
+import StreamingMetrics, {ENGINE_REQUEST_TYPES, messageType} from "../../telemetry/streaming.metrics";
 
 
 export class EngineStream implements StreamInterface<engineProto.BattleRequest> {
@@ -17,11 +18,15 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
     private heartbeatInterval: NodeJS.Timeout | null = null;
     private heartbeatPeriod = 5000;
     private reconnectScheduled = false;
+    /** Когда отправлен ещё не отвеченный ping, мс (для RTT). */
+    private pingSentAt: number | null = null;
+    private connectedOnce = false;
 
     constructor(
         private readonly serviceEngineUrl: string,
         private readonly battleUpdatedUseCase: BattleUpdatedUseCase,
         private readonly messageLogger?: MessageLogger,
+        private readonly metrics?: StreamingMetrics,
     ) {
     }
 
@@ -41,6 +46,13 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
         }
 
         logger.log('Connection stream engine...')
+
+        if (this.connectedOnce) {
+            this.metrics?.engineReconnected();
+        }
+
+        this.connectedOnce = true;
+        this.pingSentAt = null;
 
         this.client = new engineProto.EngineClient(
             this.serviceEngineUrl,
@@ -82,10 +94,20 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                     this.reconnectDelay = 1000
 
                     if (message.ping) {
+                        this.metrics?.engineMessageReceived('ping');
+
+                        if (this.pingSentAt !== null) {
+                            this.metrics?.enginePong(Date.now() - this.pingSentAt);
+                            this.pingSentAt = null;
+                        }
+
                         return;
                     }
 
                     if (message.battle) {
+                        this.metrics?.engineMessageReceived('battle');
+                        this.metrics?.engineSnapshot(message.battle.id, message.battle.tick);
+
                         // Снимки идущей битвы приходят на каждом шаге симуляции —
                         // в persistent-logger пишутся только остальные состояния.
                         if (message.battle.status !== battleProto.BattleStatus.STARTED) {
@@ -95,7 +117,10 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                             );
                         }
 
-                        this.battleUpdatedUseCase.execute(message.battle);
+                        // execute рассылает снимок синхронно — замер покрывает отправку во все сокеты.
+                        const startedAt = performance.now();
+                        void this.battleUpdatedUseCase.execute(message.battle);
+                        this.metrics?.snapshotForwarded(performance.now() - startedAt);
                     }
                 } catch (e) {
                     logger.log(e);
@@ -160,7 +185,8 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                     );
                 }
 
-                stream.write(data);
+                const flushed = stream.write(data);
+                this.metrics?.engineMessageSent(messageType(data, ENGINE_REQUEST_TYPES), flushed);
             },
             {
                 kind: SpanKind.PRODUCER,
@@ -193,9 +219,12 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
         this.heartbeatInterval = setInterval(() => {
             if (this.stream) {
                 // logger.log('ping engine stream');
-                this.stream.write({
+                // Ответ на предыдущий ping не пришёл — RTT считается от нового.
+                this.pingSentAt = Date.now();
+                const flushed = this.stream.write({
                     ping: {timestamp: new Date()}
                 });
+                this.metrics?.engineMessageSent('ping', flushed);
             }
         }, this.heartbeatPeriod); // каждые 5 секунд
     }

@@ -3,6 +3,7 @@ import logger from "@shared/logger";
 import WebsocketServerConfig from "./types/websocket-server-config";
 import WebsocketConnectionHandlerInterface from "./interfaces/websocket-connection-handler.interface";
 import HeartbeatWebSocket from "./types/heartbeat-websocket";
+import StreamingMetrics from "../telemetry/streaming.metrics";
 
 
 export class WebsocketServerService {
@@ -12,6 +13,7 @@ export class WebsocketServerService {
     constructor(
         private readonly config: WebsocketServerConfig,
         private readonly connectionHandler: WebsocketConnectionHandlerInterface,
+        private readonly metrics?: StreamingMetrics,
     ) {
     }
 
@@ -31,6 +33,7 @@ export class WebsocketServerService {
 
             socket.on("pong", () => {
                 socket.isAlive = true;
+                this.metrics?.wsPongReceived(socket);
             });
 
             void this.connectionHandler.handle(ws, req);
@@ -54,11 +57,13 @@ export class WebsocketServerService {
                 if (!socket.isAlive) {
                     logger.warn("💀 WebSocket heartbeat timeout, terminating connection");
 
+                    this.metrics?.wsClosed(socket, "heartbeat_timeout");
                     socket.terminate();
                     continue;
                 }
 
                 socket.isAlive = false;
+                this.metrics?.wsPingSent(socket);
                 socket.ping();
             }
         }, 5000);

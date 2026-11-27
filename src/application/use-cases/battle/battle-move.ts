@@ -22,6 +22,7 @@ export class BattleMoveUseCase {
                 battleId: payload.battleId,
                 profileId: profileId.value,
                 intent: payload.intent,
+                seq: payload.seq,
             }),
         });
 

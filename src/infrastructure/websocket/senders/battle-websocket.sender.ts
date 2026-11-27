@@ -6,13 +6,26 @@ import SocketEncoding from "../enums/socket-encoding";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import logger from "@shared/logger";
 import {TimerService} from "@shared/timer";
+import StreamingMetrics from "../../telemetry/streaming.metrics";
+
+import {WebSocket} from "ws";
 
 export class BattleWebsocketSender extends WebsocketSender {
     constructor(
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
         private readonly battleTimerService: TimerService<string, BattleId>,
+        metrics?: StreamingMetrics,
     ) {
-        super();
+        super(metrics);
+    }
+
+    /**
+     * Ответ одному сокету (init). Снимок matchmaking не рассылается остальным
+     * подписчикам — у них уже идут снимки engine, и устаревший статус их откатит.
+     */
+    sendTo(ws: WebSocket, battleObject: battleProto.BattleObject) {
+        const context = this.battleWebsocketsRegistry.getSocketContext(ws);
+        this.writeStream(ws, streamingProto.BattleResponse.create({battle: battleObject}), context?.encoding ?? SocketEncoding.PROTOBUF);
     }
 
     send(battleObject: battleProto.BattleObject) {

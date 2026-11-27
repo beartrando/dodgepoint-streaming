@@ -15,6 +15,9 @@ import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import BattleStartUseCase from "../../../application/use-cases/battle/battle-start";
 import {MessageLogger} from "@shared/persistent-logger";
+import SocketEncoding from "../enums/socket-encoding";
+import WebsocketSender from "../senders/websocket.sender";
+import ClientTelemetryRecorder from "../../telemetry/client-telemetry.recorder";
 import {
     WS_INCOMING_BATTLE_CONNECT_BOT_MESSAGE,
     WS_INCOMING_BATTLE_INIT_MESSAGE,
@@ -31,12 +34,36 @@ export class BattleHandler implements WebsocketHandlerInterface {
         private readonly connectBotUseCase: BattleConnectBotUseCase,
         private readonly leaveUseCase: BattleLeaveUseCase,
         private readonly messageLogger?: MessageLogger,
+        private readonly sender?: WebsocketSender,
+        private readonly clientTelemetryRecorder?: ClientTelemetryRecorder,
     ) {
     }
 
-    async handle(ws: WebSocket, accessToken: SessionAccessToken, profileId: ProfileId, payload: streamingProto.BattleRequest): Promise<void> {
+    async handle(
+        ws: WebSocket,
+        accessToken: SessionAccessToken,
+        profileId: ProfileId,
+        payload: streamingProto.BattleRequest,
+        encoding: SocketEncoding = SocketEncoding.PROTOBUF,
+    ): Promise<void> {
         // logger.log('battleHandler got event');
         // logger.log(payload);
+
+        // ping и телеметрия — служебные пакеты: без спанов, чтобы не засорять трейсы.
+        if (payload.ping) {
+            // Ответ с тем же timestamp: по нему клиент считает RTT своими часами.
+            this.sender?.writeStream(ws, streamingProto.BattleResponse.create({pong: payload.ping}), encoding);
+            return;
+        }
+
+        if (payload.telemetry) {
+            try {
+                this.clientTelemetryRecorder?.record(payload.telemetry);
+            } catch (e) {
+                logger.warn(`⚠️ client telemetry rejected:`, e);
+            }
+            return;
+        }
 
         return withSpan(
             'ws.battle.request',
@@ -65,8 +92,6 @@ export class BattleHandler implements WebsocketHandlerInterface {
                         // Управляющие пакеты идут непрерывно — в persistent-logger не пишутся.
                         this.timerService.restart(ws, ws);
                         return this.moveUseCase.execute(profileId, payload.move);
-                    } else if (payload.ping) {
-                        return;
                     } else if (payload.connectBot) {
                         this.messageLogger?.logIn(
                             WS_INCOMING_BATTLE_CONNECT_BOT_MESSAGE,

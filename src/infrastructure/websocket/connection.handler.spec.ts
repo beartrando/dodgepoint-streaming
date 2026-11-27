@@ -57,6 +57,7 @@ function build() {
         on: jest.fn((event: string, listener: Listener) => {
             listeners[event] = listener;
         }),
+        off: jest.fn(),
         close: jest.fn(),
         readyState: 1,
     } as unknown as HeartbeatWebSocket;
