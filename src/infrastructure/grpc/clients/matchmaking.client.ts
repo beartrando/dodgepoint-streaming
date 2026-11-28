@@ -46,6 +46,24 @@ export class MatchmakingClient {
             return null;
         });
     }
+
+    /** Игрок ушёл из очереди набирающейся битвы. Ошибка логируется, не пробрасывается. */
+    async leave(request: matchmakingProto.BattleLeaveRequest): Promise<void> {
+        await this.manager.call(
+            (client, cb) => client.leave(request, new grpc.Metadata(), cb)
+        ).catch((err) => {
+            logger.error("Matchmaking leave failed:", err);
+        });
+    }
+
+    /** Heartbeat очереди за игроков на связи. Ошибка логируется, не пробрасывается. */
+    async touch(request: matchmakingProto.BattleTouchRequest): Promise<void> {
+        await this.manager.call(
+            (client, cb) => client.touch(request, new grpc.Metadata(), cb)
+        ).catch((err) => {
+            logger.error("Matchmaking touch failed:", err);
+        });
+    }
 }
 
 export default MatchmakingClient;

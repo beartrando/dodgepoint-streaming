@@ -52,6 +52,25 @@ class BattleWebsocketsRegistry {
         return context;
     }
 
+    /** Пары (игрок, битва) всех подписок сокетов на связи, без повторов. */
+    presences(): Array<{ profileId: ProfileId; battleId: BattleId }> {
+        const result = new Map<string, { profileId: ProfileId; battleId: BattleId }>();
+
+        for (const ws of this.wsSocketContextStateStore.keys()) {
+            const context = this.wsSocketContextStateStore.get(ws);
+
+            if (!context) {
+                continue;
+            }
+
+            for (const battleId of context.battleIds) {
+                result.set(`${context.profileId.value}:${battleId.value}`, {profileId: context.profileId, battleId});
+            }
+        }
+
+        return [...result.values()];
+    }
+
     hasSubscriptions(ws: WebSocket): boolean {
         const context = this.getSocketContext(ws);
 

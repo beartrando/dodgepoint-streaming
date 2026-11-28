@@ -31,6 +31,8 @@ import WebsocketServerService from "../infrastructure/websocket/server.service";
 import ProfileClient from "../infrastructure/grpc/clients/profile.client";
 import BattleClient from "../infrastructure/grpc/clients/battle.client";
 import MatchmakingClient from "../infrastructure/grpc/clients/matchmaking.client";
+import QueueHeartbeat from "../infrastructure/matchmaking/queue-heartbeat";
+import matchmakingQueueConfig from "../infrastructure/matchmaking/config";
 import EngineStream from "../infrastructure/grpc-stream/channels/engine.stream";
 
 import HealthHandler from "../infrastructure/grpc/handlers/health.handler";
@@ -200,7 +202,14 @@ function buildApplication(): Application {
     const websocketDisconnectUseCase = new WebsocketDisconnectUseCase(
         battleWebsocketsRegistry,
         battleDisconnectUseCase,
-        timerService
+        timerService,
+        matchmakingClient,
+    );
+
+    const queueHeartbeat = new QueueHeartbeat(
+        battleWebsocketsRegistry,
+        matchmakingClient,
+        matchmakingQueueConfig.heartbeatInterval,
     );
 
     /*
@@ -333,6 +342,7 @@ function buildApplication(): Application {
         websocketService,
         grpcStreamService,
         elasticService,
+        queueHeartbeat,
     );
 }
 
