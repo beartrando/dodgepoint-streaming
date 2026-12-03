@@ -2,10 +2,8 @@ import {WebSocket,} from "ws";
 import * as streamingProto from "../../../contracts/proto/streaming";
 import WebsocketHandlerInterface from "../interfaces/websocket-handler.interface";
 
-import BattleInitUseCase from "../../../application/use-cases/battle/battle-init";
 import BattleMoveUseCase from "../../../application/use-cases/battle/battle-move";
 import BattleLeaveUseCase from "../../../application/use-cases/battle/battle-leave";
-import BattleConnectBotUseCase from "../../../application/use-cases/battle/battle-connect-bot";
 
 import logger from "@shared/logger";
 import {SpanKind, withSpan} from "@shared/otel";
@@ -19,8 +17,6 @@ import SocketEncoding from "../enums/socket-encoding";
 import WebsocketSender from "../senders/websocket.sender";
 import ClientTelemetryRecorder from "../../telemetry/client-telemetry.recorder";
 import {
-    WS_INCOMING_BATTLE_CONNECT_BOT_MESSAGE,
-    WS_INCOMING_BATTLE_INIT_MESSAGE,
     WS_INCOMING_BATTLE_LEAVE_MESSAGE,
     WS_INCOMING_BATTLE_START_MESSAGE
 } from "../../persistent-logger/stream-constants";
@@ -28,10 +24,8 @@ import {
 export class BattleHandler implements WebsocketHandlerInterface {
     constructor(
         private readonly timerService: TimerService<WebSocket, WebSocket>,
-        private readonly initUseCase: BattleInitUseCase,
         private readonly startUseCase: BattleStartUseCase,
         private readonly moveUseCase: BattleMoveUseCase,
-        private readonly connectBotUseCase: BattleConnectBotUseCase,
         private readonly leaveUseCase: BattleLeaveUseCase,
         private readonly messageLogger?: MessageLogger,
         private readonly sender?: WebsocketSender,
@@ -69,35 +63,17 @@ export class BattleHandler implements WebsocketHandlerInterface {
             'ws.battle.request',
             async () => {
                 try {
-                    if (payload.init) {
-                        this.messageLogger?.logIn(
-                            WS_INCOMING_BATTLE_INIT_MESSAGE,
-                            payload.init,
-                        );
-                        const battleId = payload.init.battleId ? new BattleId(payload.init.battleId) : undefined;
-                        return this.initUseCase.execute(
-                            ws,
-                            accessToken,
-                            profileId,
-                            battleId,
-                        );
-                    } else if (payload.start) {
+                    if (payload.start) {
                         this.messageLogger?.logIn(
                             WS_INCOMING_BATTLE_START_MESSAGE,
                             payload.start,
                         );
                         this.timerService.restart(ws, ws);
-                        return this.startUseCase.execute(profileId, payload.start);
+                        return this.startUseCase.execute(ws, profileId, payload.start);
                     } else if (payload.move) {
                         // Управляющие пакеты идут непрерывно — в persistent-logger не пишутся.
                         this.timerService.restart(ws, ws);
                         return this.moveUseCase.execute(profileId, payload.move);
-                    } else if (payload.connectBot) {
-                        this.messageLogger?.logIn(
-                            WS_INCOMING_BATTLE_CONNECT_BOT_MESSAGE,
-                            payload.connectBot,
-                        );
-                        return this.connectBotUseCase.execute(profileId, new BattleId(payload.connectBot.battleId));
                     } else if (payload.leave) {
                         this.messageLogger?.logIn(
                             WS_INCOMING_BATTLE_LEAVE_MESSAGE,

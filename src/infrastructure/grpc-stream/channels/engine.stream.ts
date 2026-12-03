@@ -5,6 +5,7 @@ import logger from "@shared/logger";
 import {injectTraceparent, runWithTraceparent, SpanKind, withSpan} from "@shared/otel";
 import {type MessageLogger} from "@shared/persistent-logger";
 import BattleUpdatedUseCase from "../../../application/use-cases/battle/battle-updated";
+import BattleStartResultUseCase from "../../../application/use-cases/battle/battle-start-result";
 import StreamInterface from "../interfaces/stream.interface";
 import {ENGINE_BATTLE_CHANNEL_PATH} from "../../persistent-logger/stream-constants";
 import StreamingMetrics, {ENGINE_REQUEST_TYPES, messageType} from "../../telemetry/streaming.metrics";
@@ -25,6 +26,7 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
     constructor(
         private readonly serviceEngineUrl: string,
         private readonly battleUpdatedUseCase: BattleUpdatedUseCase,
+        private readonly battleStartResultUseCase: BattleStartResultUseCase,
         private readonly messageLogger?: MessageLogger,
         private readonly metrics?: StreamingMetrics,
     ) {
@@ -101,6 +103,13 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                             this.pingSentAt = null;
                         }
 
+                        return;
+                    }
+
+                    if (message.start) {
+                        this.metrics?.engineMessageReceived('start');
+                        void this.messageLogger?.logIn(ENGINE_BATTLE_CHANNEL_PATH, message.start);
+                        this.battleStartResultUseCase.execute(message.start);
                         return;
                     }
 

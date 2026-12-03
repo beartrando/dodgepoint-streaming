@@ -8,7 +8,6 @@ import GrpcStreamService from "../infrastructure/grpc-stream/service";
 import {TimerService} from "@shared/timer";
 import * as engineProto from "../contracts/proto/engine";
 import {WebSocket,} from "ws";
-import QueueHeartbeat from "../infrastructure/matchmaking/queue-heartbeat";
 
 export class Application {
     constructor(
@@ -18,7 +17,6 @@ export class Application {
         private readonly websocketService: WebsocketServerService,
         private readonly engineStreamService: GrpcStreamService<engineProto.BattleRequest>,
         private readonly elasticService: ElasticService,
-        private readonly queueHeartbeat: QueueHeartbeat,
     ) {
     }
 
@@ -40,7 +38,6 @@ export class Application {
             await this.grpcService.start();
             await this.websocketService.start();
             await this.engineStreamService.start();
-            this.queueHeartbeat.start();
 
             if (!await this.elasticService.check()) {
                 logger.warn(
@@ -61,7 +58,6 @@ export class Application {
     }
 
     async stop() {
-        this.queueHeartbeat.stop();
         await this.engineStreamService.stop();
         await this.websocketService.stop();
         await this.grpcService.stop();

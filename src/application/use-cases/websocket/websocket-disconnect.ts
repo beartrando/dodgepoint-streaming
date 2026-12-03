@@ -2,20 +2,19 @@ import {WebSocket} from "ws";
 import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
 import BattleDisconnectUseCase from "../battle/battle-disconnect";
 import {TimerService} from "@shared/timer";
-import * as matchmakingProto from "../../../contracts/proto/matchmaking";
-import MatchmakingClient from "../../../infrastructure/grpc/clients/matchmaking.client";
+import BattleStartRegistry from "../../../infrastructure/websocket/registers/battle-start.registry";
 
 /**
  * Закрытие сокета: по каждому баттлу сокета в engine уходит BattleDisconnect,
- * а в matchmaking — Leave (если игрок ещё ждал старта, он уходит из очереди);
- * сокет снимается с регистрации.
+ * неотвеченные BattleStart забываются, сокет снимается с регистрации.
+ * Очередь matchmaking здесь не трогается: её heartbeat — опрос initBattle по HTTP.
  */
 export class WebsocketDisconnectUseCase {
     constructor(
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
         private readonly battleDisconnectUseCase: BattleDisconnectUseCase,
         private readonly timerService: TimerService<WebSocket, WebSocket>,
-        private readonly matchmakingClient: MatchmakingClient,
+        private readonly battleStartRegistry: BattleStartRegistry,
     ) {
     }
 
@@ -28,15 +27,12 @@ export class WebsocketDisconnectUseCase {
 
         try {
             await Promise.allSettled(
-                [...context.battleIds].flatMap(battleId => [
+                [...context.battleIds].map(battleId =>
                     this.battleDisconnectUseCase.execute(context.profileId, battleId),
-                    this.matchmakingClient.leave(matchmakingProto.BattleLeaveRequest.create({
-                        battleId: battleId.value,
-                        profileId: context.profileId.value,
-                    })),
-                ])
+                )
             );
         } finally {
+            this.battleStartRegistry.drop(ws);
             this.timerService.stop(ws);
             this.battleWebsocketsRegistry.unregisterSocket(ws);
 

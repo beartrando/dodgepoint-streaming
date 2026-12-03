@@ -250,11 +250,11 @@ export class StreamingMetrics {
 }
 
 /** Типы входящих WebSocket-сообщений (поля oneof streaming.BattleRequest). */
-export const WS_REQUEST_TYPES = ["move", "ping", "telemetry", "init", "start", "leave", "connectBot"];
+export const WS_REQUEST_TYPES = ["move", "ping", "telemetry", "start", "leave"];
 /** Типы исходящих WebSocket-сообщений (поля oneof streaming.BattleResponse). */
 export const WS_RESPONSE_TYPES = ["battle", "pong", "ping", "error"];
 /** Типы сообщений в engine (поля oneof engine.BattleRequest). */
-export const ENGINE_REQUEST_TYPES = ["move", "ping", "create", "start", "leave", "disconnect"];
+export const ENGINE_REQUEST_TYPES = ["move", "ping", "start", "leave", "disconnect"];
 
 /** Тип сообщения по заполненному полю oneof. */
 export const messageType = (message: object, types: string[]): string =>

@@ -11,10 +11,10 @@ import ReadyzUseCase from "../application/use-cases/health/readyz";
 
 import AuthorizeProfileUseCase from "../application/use-cases/auth/authorize-profile";
 
-import BattleInitUseCase from "../application/use-cases/battle/battle-init";
 import BattleMoveUseCase from "../application/use-cases/battle/battle-move";
 import BattleLeaveUseCase from "../application/use-cases/battle/battle-leave";
-import BattleConnectBotUseCase from "../application/use-cases/battle/battle-connect-bot";
+import BattleStartResultUseCase from "../application/use-cases/battle/battle-start-result";
+import BattleStartRegistry from "../infrastructure/websocket/registers/battle-start.registry";
 import BattleUpdatedUseCase from "../application/use-cases/battle/battle-updated";
 import WebsocketDisconnectUseCase from "../application/use-cases/websocket/websocket-disconnect";
 import BattleDisconnectUseCase from "../application/use-cases/battle/battle-disconnect";
@@ -30,9 +30,6 @@ import WebsocketServerService from "../infrastructure/websocket/server.service";
 
 import ProfileClient from "../infrastructure/grpc/clients/profile.client";
 import BattleClient from "../infrastructure/grpc/clients/battle.client";
-import MatchmakingClient from "../infrastructure/grpc/clients/matchmaking.client";
-import QueueHeartbeat from "../infrastructure/matchmaking/queue-heartbeat";
-import matchmakingQueueConfig from "../infrastructure/matchmaking/config";
 import EngineStream from "../infrastructure/grpc-stream/channels/engine.stream";
 
 import HealthHandler from "../infrastructure/grpc/handlers/health.handler";
@@ -123,9 +120,6 @@ function buildApplication(): Application {
     const battleClient =
         new BattleClient(grpcConfig.serviceBattleUrl, messageLogger);
 
-    const matchmakingClient =
-        new MatchmakingClient(grpcConfig.serviceMatchmakingUrl, messageLogger);
-
 
     /*
      * State
@@ -142,6 +136,7 @@ function buildApplication(): Application {
      */
 
     const battleWebsocketsRegistry = new BattleWebsocketsRegistry(socketContextStore, battleWebsocketsStore);
+    const battleStartRegistry = new BattleStartRegistry();
 
     const streamingMetrics = new StreamingMetrics();
     const clientTelemetryRecorder = ClientTelemetryRecorder.forService(telemetryConfig.clientServiceName);
@@ -169,29 +164,22 @@ function buildApplication(): Application {
             grpcStreamService,
         );
 
-    const battleCreateUseCase =
-        new BattleInitUseCase(
-            battleWebsocketSender,
-            battleWebsocketsRegistry,
-            matchmakingClient,
-        );
-
     const battleStartUseCase =
         new BattleStartUseCase(
             grpcStreamService,
+            battleStartRegistry,
+        );
+
+    const battleStartResultUseCase =
+        new BattleStartResultUseCase(
+            battleStartRegistry,
+            battleWebsocketsRegistry,
+            battleWebsocketSender,
         );
 
     const battleMoveUseCase =
         new BattleMoveUseCase(
             grpcStreamService,
-        );
-
-    const battleConnectBotUseCase =
-        new BattleConnectBotUseCase(
-            jobService,
-            socketContextStore,
-            battleWebsocketsStore,
-            messageProducersConfig.botConnectingRequest,
         );
 
     const battleDisconnectUseCase =
@@ -203,13 +191,7 @@ function buildApplication(): Application {
         battleWebsocketsRegistry,
         battleDisconnectUseCase,
         timerService,
-        matchmakingClient,
-    );
-
-    const queueHeartbeat = new QueueHeartbeat(
-        battleWebsocketsRegistry,
-        matchmakingClient,
-        matchmakingQueueConfig.heartbeatInterval,
+        battleStartRegistry,
     );
 
     /*
@@ -244,10 +226,8 @@ function buildApplication(): Application {
     const battleHandler =
         new BattleHandler(
             timerService,
-            battleCreateUseCase,
             battleStartUseCase,
             battleMoveUseCase,
-            battleConnectBotUseCase,
             battleLeaveUseCase,
             messageLogger,
             battleWebsocketSender,
@@ -288,6 +268,7 @@ function buildApplication(): Application {
         new EngineStream(
             grpcConfig.serviceEngineUrl,
             battleUpdatedUseCase,
+            battleStartResultUseCase,
             messageLogger,
             streamingMetrics,
         );
@@ -342,7 +323,6 @@ function buildApplication(): Application {
         websocketService,
         grpcStreamService,
         elasticService,
-        queueHeartbeat,
     );
 }
 

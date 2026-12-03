@@ -19,13 +19,14 @@ export class BattleWebsocketSender extends WebsocketSender {
         super(metrics);
     }
 
-    /**
-     * Ответ одному сокету (init). Снимок matchmaking не рассылается остальным
-     * подписчикам — у них уже идут снимки engine, и устаревший статус их откатит.
-     */
-    sendTo(ws: WebSocket, battleObject: battleProto.BattleObject) {
+    /** Ответ на BattleStart — только сокету, который подключался. */
+    sendStartResult(ws: WebSocket, battleId: string, accepted: boolean) {
         const context = this.battleWebsocketsRegistry.getSocketContext(ws);
-        this.writeStream(ws, streamingProto.BattleResponse.create({battle: battleObject}), context?.encoding ?? SocketEncoding.PROTOBUF);
+        const response = streamingProto.BattleResponse.create({
+            start: streamingProto.BattleStartResult.create({battleId, accepted}),
+        });
+
+        this.writeStream(ws, response, context?.encoding ?? SocketEncoding.PROTOBUF);
     }
 
     send(battleObject: battleProto.BattleObject) {
