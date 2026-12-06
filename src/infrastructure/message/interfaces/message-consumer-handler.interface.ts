@@ -1,8 +1,11 @@
+/**
+ * Обработчик пачки сообщений одной партиции Kafka (в порядке offset'ов).
+ */
 export interface MessageConsumerHandlerInterface<TMessage> {
     (
         topic: string,
         partition: number,
-        message: TMessage,
+        messages: TMessage[],
     ): Promise<void>;
 }
 
