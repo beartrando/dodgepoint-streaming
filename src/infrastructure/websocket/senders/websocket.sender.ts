@@ -31,7 +31,7 @@ export class WebsocketSender implements WebsocketSenderInterface {
             ws.send(buffer);
             this.metrics?.wsMessageSent(ws, type);
         } else {
-            this.metrics?.wsMessageDropped(type);
+            this.metrics?.wsMessageDropped(ws, type);
         }
     }
 }

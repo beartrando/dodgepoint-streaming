@@ -6,7 +6,7 @@ import BattleMoveUseCase from "../../../application/use-cases/battle/battle-move
 import BattleLeaveUseCase from "../../../application/use-cases/battle/battle-leave";
 
 import logger from "@shared/logger";
-import {SpanKind, withSpan} from "@shared/otel";
+import {LOW_PRIORITY, SpanKind, withSpan} from "@shared/otel";
 import {TimerService} from "@shared/timer";
 import SessionAccessToken from "../../../domain/session/value-objects/session-access-token.vo";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
@@ -90,7 +90,11 @@ export class BattleHandler implements WebsocketHandlerInterface {
             },
             {
                 kind: SpanKind.SERVER,
-                attributes: {'messaging.system': 'websocket'},
+                attributes: {
+                    'messaging.system': 'websocket',
+                    // Управляющие пакеты идут непрерывно — в трейсы выборочно (DODGEPOINT-31).
+                    ...(payload.move ? LOW_PRIORITY : {}),
+                },
             },
         );
     }

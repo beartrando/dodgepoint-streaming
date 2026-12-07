@@ -2,7 +2,7 @@ import * as engineProto from '../../../contracts/proto/engine';
 import * as battleProto from '../../../contracts/proto/battle';
 import * as grpc from '@grpc/grpc-js';
 import logger from "@shared/logger";
-import {injectTraceparent, runWithTraceparent, SpanKind, withSpan} from "@shared/otel";
+import {injectTraceparent, LOW_PRIORITY, runWithTraceparent, SpanKind, withSpan} from "@shared/otel";
 import {type MessageLogger} from "@shared/persistent-logger";
 import BattleUpdatedUseCase from "../../../application/use-cases/battle/battle-updated";
 import BattleStartResultUseCase from "../../../application/use-cases/battle/battle-start-result";
@@ -115,7 +115,7 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
 
                     if (message.battle) {
                         this.metrics?.engineMessageReceived('battle');
-                        this.metrics?.engineSnapshot(message.battle.id, message.battle.tick);
+                        this.metrics?.engineSnapshot(message.battle.id, message.battle.tick, message.battle.worldTimeMs);
 
                         // Снимки идущей битвы приходят на каждом шаге симуляции —
                         // в persistent-logger пишутся только остальные состояния.
@@ -128,6 +128,7 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
 
                         // execute рассылает снимок синхронно — замер покрывает отправку во все сокеты.
                         const startedAt = performance.now();
+                        this.metrics?.forwardStarted();
                         void this.battleUpdatedUseCase.execute(message.battle);
                         this.metrics?.snapshotForwarded(performance.now() - startedAt);
                     }
@@ -199,7 +200,11 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
             },
             {
                 kind: SpanKind.PRODUCER,
-                attributes: {'rpc.system': 'grpc', 'rpc.service': 'engine.Engine'},
+                attributes: {
+                    'rpc.system': 'grpc',
+                    'rpc.service': 'engine.Engine',
+                    ...(data.move || data.ping ? LOW_PRIORITY : {}),
+                },
             },
         );
     }

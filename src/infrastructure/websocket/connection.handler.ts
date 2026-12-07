@@ -19,7 +19,7 @@ import UserId from "../../domain/user/value-objects/user-id.vo";
 import ProfileId from "../../domain/profile/value-objects/profile-id.vo";
 import BattleId from "../../domain/battle/value-objects/battle-id.vo";
 import {TimerService} from "@shared/timer";
-import StreamingMetrics, {messageType, WS_REQUEST_TYPES} from "../telemetry/streaming.metrics";
+import StreamingMetrics, {clientKind, messageType, WS_REQUEST_TYPES} from "../telemetry/streaming.metrics";
 
 export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
     private readonly handlers = new Map<
@@ -151,7 +151,8 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
             }
         };
 
-        this.metrics?.wsOpened(ws);
+        // Тип клиента — query-параметр client (bot, android, ios, web, …) для разбивки метрик.
+        this.metrics?.wsOpened(ws, clientKind(url.searchParams.get("client")));
 
         ws.off("message", buffer);
         ws.on("message", onMessage);
