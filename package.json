@@ -41,6 +41,7 @@
     "@shared/cache-store": "workspace:*",
     "@shared/errors": "workspace:*",
     "@shared/grpc-client-manager": "workspace:*",
+    "@shared/grpc-server": "workspace:*",
     "@shared/kafka-manager": "workspace:*",
     "@shared/logger": "workspace:*",
     "@shared/pg-boss-manager": "workspace:*",
