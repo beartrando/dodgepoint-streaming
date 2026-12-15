@@ -83,6 +83,17 @@ class BattleWebsocketsRegistry {
         return this.battleWsStateStore.get(battleId.value);
     }
 
+    /** У профиля есть другой сокет, подписанный на битву (кроме except). */
+    hasProfileBattleSocket(profileId: ProfileId, battleId: BattleId, except: WebSocket): boolean {
+        for (const ws of this.battleWsStateStore.get(battleId.value) ?? []) {
+            if (ws !== except && this.getSocketContext(ws)?.profileId.value === profileId.value) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     hasBattleSockets(
         battleId: BattleId,
     ): boolean {

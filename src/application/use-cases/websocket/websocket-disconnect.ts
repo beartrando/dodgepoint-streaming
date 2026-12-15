@@ -7,6 +7,9 @@ import BattleStartRegistry from "../../../infrastructure/websocket/registers/bat
 /**
  * Закрытие сокета: по каждому баттлу сокета в engine уходит BattleDisconnect,
  * неотвеченные BattleStart забываются, сокет снимается с регистрации.
+ * Один раз на сокет (TASK-52): у ws на разрыв приходят и error, и close — сокет снимается
+ * с регистрации сразу, повторный вызов ничего не шлёт. Если у игрока в битве есть другой
+ * живой сокет (переподключился, старый закрылся позже), BattleDisconnect не нужен.
  * Очередь matchmaking здесь не трогается: её heartbeat — опрос initBattle по HTTP.
  */
 export class WebsocketDisconnectUseCase {
@@ -25,21 +28,22 @@ export class WebsocketDisconnectUseCase {
             return;
         }
 
-        try {
-            await Promise.allSettled(
-                [...context.battleIds].map(battleId =>
-                    this.battleDisconnectUseCase.execute(context.profileId, battleId),
-                )
-            );
-        } finally {
-            this.battleStartRegistry.drop(ws);
-            this.timerService.stop(ws);
-            this.battleWebsocketsRegistry.unregisterSocket(ws);
+        const {profileId} = context;
+        const battleIds = [...context.battleIds];
 
-            if (ws.readyState === WebSocket.OPEN) {
-                ws.close();
-            }
+        this.battleStartRegistry.drop(ws);
+        this.timerService.stop(ws);
+        this.battleWebsocketsRegistry.unregisterSocket(ws);
+
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.close();
         }
+
+        await Promise.allSettled(
+            battleIds
+                .filter(battleId => !this.battleWebsocketsRegistry.hasProfileBattleSocket(profileId, battleId, ws))
+                .map(battleId => this.battleDisconnectUseCase.execute(profileId, battleId)),
+        );
     }
 }
 
