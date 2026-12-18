@@ -1,5 +1,6 @@
 import {WebSocket} from "ws";
 import * as engineProto from "../../../contracts/proto/engine";
+import * as battleProto from "../../../contracts/proto/battle";
 import BattleStartUseCase from "./battle-start";
 import BattleStartResultUseCase from "./battle-start-result";
 import BattleStartRegistry from "../../../infrastructure/websocket/registers/battle-start.registry";
@@ -36,7 +37,17 @@ describe("BattleStart", () => {
         await start.execute(ws, P1, {battleId: "b1"});
 
         expect(write).toHaveBeenCalledWith(expect.objectContaining({
-            start: {battleId: "b1", profileId: "p1"},
+            start: {battleId: "b1", profileId: "p1", type: battleProto.ParticipantType.PARTICIPANT_TYPE_UNSPECIFIED},
+        }));
+    });
+
+    it("TASK-84: тип участника (бот) уходит в engine", async () => {
+        const {start, write} = build();
+
+        await start.execute(ws, P1, {battleId: "b1", type: battleProto.ParticipantType.PARTICIPANT_TYPE_BOT});
+
+        expect(write).toHaveBeenCalledWith(expect.objectContaining({
+            start: {battleId: "b1", profileId: "p1", type: battleProto.ParticipantType.PARTICIPANT_TYPE_BOT},
         }));
     });
 

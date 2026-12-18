@@ -32,6 +32,7 @@ export class BattleStartUseCase {
             start: engineProto.BattleStart.create({
                 battleId: payload.battleId,
                 profileId: profileId.value,
+                type: payload.type,
             }),
         }));
     }
